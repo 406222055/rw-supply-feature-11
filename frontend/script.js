@@ -86,8 +86,8 @@ function getOccupiedStock(productId) {
   return state.orders
     .filter(order => order.status === '待供应确认' || order.status === '已备货')
     .reduce((sum, order) => {
-      const item = order.items.find(it => it.productId === pid);
-      return sum + (item ? Number(item.quantity) : 0);
+      const matched = order.items.filter(it => it.productId === pid);
+      return sum + matched.reduce((s, item) => s + Number(item.quantity), 0);
     }, 0);
 }
 

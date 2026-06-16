@@ -123,5 +123,17 @@
         }
       ]
     }
+  ],
+  "operationLogs": [
+    {
+      "id": 1,
+      "at": "2026-06-16 13:30:18",
+      "type": "product",
+      "targetId": 1,
+      "targetName": "高山番茄",
+      "role": "运营",
+      "action": "编辑商品",
+      "detail": "库存：180 → 5（在途占用 5斤）"
+    }
   ]
 }
