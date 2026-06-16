@@ -188,6 +188,52 @@
     </main>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <div id="productEditModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="productEditTitle">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 id="productEditTitle">编辑商品</h2>
+          <button type="button" class="modal-close" data-close-modal="productEditModal" aria-label="关闭">×</button>
+        </div>
+        <form id="productEditForm" class="form">
+          <input type="hidden" name="id" />
+          <label>供应商
+            <select name="supplierId" required></select>
+          </label>
+          <label>商品名称
+            <input name="name" required placeholder="例：本地小青菜" />
+          </label>
+          <label>分类
+            <input name="category" required placeholder="例：蔬菜" />
+          </label>
+          <label>单位
+            <input name="unit" required placeholder="例：斤" />
+          </label>
+          <div class="inline">
+            <label>采购价
+              <input name="purchasePrice" type="number" min="0" step="0.01" required />
+            </label>
+            <label>团购价
+              <input name="salePrice" type="number" min="0" step="0.01" required />
+            </label>
+          </div>
+          <div class="inline">
+            <label>库存
+              <input name="stock" type="number" min="0" step="1" required />
+            </label>
+            <label>安全库存
+              <input name="minStock" type="number" min="0" step="1" required />
+            </label>
+          </div>
+          <p class="stock-hint">在途订单占用量：<span id="occupiedStock">0</span><span id="occupiedUnit"></span></p>
+          <div class="modal-actions">
+            <button type="button" class="secondary" data-close-modal="productEditModal">取消</button>
+            <button type="submit">保存修改</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <script src="./script.js"></script>
   </body>
 </html>

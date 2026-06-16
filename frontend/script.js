@@ -81,6 +81,45 @@ function supplierName(id) {
   return state.suppliers.find(item => item.id === Number(id))?.name || '未知供应商';
 }
 
+function getOccupiedStock(productId) {
+  const pid = Number(productId);
+  return state.orders
+    .filter(order => order.status === '待供应确认' || order.status === '已备货')
+    .reduce((sum, order) => {
+      const item = order.items.find(it => it.productId === pid);
+      return sum + (item ? Number(item.quantity) : 0);
+    }, 0);
+}
+
+function openModal(id) {
+  const modal = document.getElementById(id);
+  if (modal) modal.classList.add('is-open');
+}
+
+function closeModal(id) {
+  const modal = document.getElementById(id);
+  if (modal) modal.classList.remove('is-open');
+}
+
+function openProductEdit(productId) {
+  const product = state.products.find(p => p.id === Number(productId));
+  if (!product) return;
+  const form = $('#productEditForm');
+  form.elements.id.value = product.id;
+  form.elements.supplierId.value = product.supplierId;
+  form.elements.name.value = product.name;
+  form.elements.category.value = product.category;
+  form.elements.unit.value = product.unit;
+  form.elements.purchasePrice.value = product.purchasePrice;
+  form.elements.salePrice.value = product.salePrice;
+  form.elements.stock.value = product.stock;
+  form.elements.minStock.value = product.minStock;
+  const occupied = getOccupiedStock(product.id);
+  $('#occupiedStock').textContent = occupied;
+  $('#occupiedUnit').textContent = product.unit;
+  openModal('productEditModal');
+}
+
 function productOptions() {
   return state.products
     .filter(product => product.status === 'active' && product.stock > 0)
@@ -98,8 +137,15 @@ function renderSelects() {
     .map(item => `<option value="${item.id}">${escapeHtml(item.name)} / ${escapeHtml(item.community)}</option>`)
     .join('');
 
-  $('[name="supplierId"]', $('#productForm')).innerHTML = suppliers;
-  $('[name="leaderId"]', $('#orderForm')).innerHTML = leaders;
+  const productFormSupplier = $('[name="supplierId"]', $('#productForm'));
+  if (productFormSupplier) productFormSupplier.innerHTML = suppliers;
+
+  const editFormSupplier = $('[name="supplierId"]', $('#productEditForm'));
+  if (editFormSupplier) editFormSupplier.innerHTML = suppliers;
+
+  const leaderSelect = $('[name="leaderId"]', $('#orderForm'));
+  if (leaderSelect) leaderSelect.innerHTML = leaders;
+
   $all('.order-product').forEach(select => {
     const current = select.value;
     select.innerHTML = productOptions();
@@ -190,6 +236,9 @@ function renderProducts() {
                 <span class="pill green">团购价 ${money(product.salePrice)}</span>
                 <span class="pill">采购价 ${money(product.purchasePrice)}</span>
                 <span class="pill ${product.stock <= product.minStock ? 'red' : 'blue'}">库存 ${product.stock}${escapeHtml(product.unit)}</span>
+              </div>
+              <div class="card-actions">
+                <button class="secondary" data-edit-product="${product.id}">编辑</button>
               </div>
             </article>
           `
@@ -322,6 +371,18 @@ document.addEventListener('click', async event => {
     return;
   }
 
+  const closeModalBtn = event.target.closest('[data-close-modal]');
+  if (closeModalBtn) {
+    closeModal(closeModalBtn.dataset.closeModal);
+    return;
+  }
+
+  const editProductBtn = event.target.closest('[data-edit-product]');
+  if (editProductBtn) {
+    openProductEdit(editProductBtn.dataset.editProduct);
+    return;
+  }
+
   const advanceButton = event.target.closest('[data-advance]');
   if (advanceButton) {
     try {
@@ -367,6 +428,25 @@ $('#leaderForm').addEventListener('submit', event => {
 $('#productForm').addEventListener('submit', event => {
   event.preventDefault();
   submitForm(event.currentTarget, '/api/products', {}, '商品已保存');
+});
+
+$('#productEditForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const productId = form.elements.id.value;
+  const payload = formPayload(form);
+  delete payload.id;
+  try {
+    const nextState = await request(`/api/products/${productId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    applyState(nextState);
+    closeModal('productEditModal');
+    toast('商品已更新');
+  } catch (error) {
+    toast(error.message);
+  }
 });
 
 $('#orderForm').addEventListener('submit', event => {

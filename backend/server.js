@@ -90,6 +90,27 @@ function getProduct(data, id) {
   return data.products.find(item => item.id === Number(id));
 }
 
+function getOccupiedStock(data, productId) {
+  const pid = Number(productId);
+  return data.orders
+    .filter(order => order.status === '待供应确认' || order.status === '已备货')
+    .reduce((sum, order) => {
+      const item = order.items.find(it => it.productId === pid);
+      return sum + (item ? Number(item.quantity) : 0);
+    }, 0);
+}
+
+function addOperationLog(data, log) {
+  if (!data.operationLogs) {
+    data.operationLogs = [];
+  }
+  data.operationLogs.push({
+    id: data.operationLogs.length ? Math.max(...data.operationLogs.map(l => l.id)) + 1 : 1,
+    at: nowText(),
+    ...log
+  });
+}
+
 function enrichOrder(order, data) {
   const leader = getLeader(data, order.leaderId);
   return {
@@ -223,6 +244,127 @@ function createProduct(data, payload) {
     throw new Error('价格和库存不能小于 0');
   }
   data.products.push(product);
+  addOperationLog(data, {
+    type: 'product',
+    targetId: product.id,
+    targetName: product.name,
+    role: '运营',
+    action: '新增商品'
+  });
+  return product;
+}
+
+function updateProduct(data, productId, payload) {
+  const product = getProduct(data, productId);
+  if (!product) {
+    throw new Error('商品不存在');
+  }
+  const changes = [];
+
+  if (payload.supplierId !== undefined) {
+    const supplierId = Number(payload.supplierId);
+    if (!getSupplier(data, supplierId)) {
+      throw new Error('供应商不存在');
+    }
+    if (product.supplierId !== supplierId) {
+      const oldSupplier = getSupplier(data, product.supplierId);
+      const newSupplier = getSupplier(data, supplierId);
+      changes.push(`供应商：${oldSupplier ? oldSupplier.name : '未知'} → ${newSupplier ? newSupplier.name : '未知'}`);
+      product.supplierId = supplierId;
+    }
+  }
+
+  if (payload.name !== undefined) {
+    const newName = String(payload.name).trim();
+    if (newName && product.name !== newName) {
+      changes.push(`名称：${product.name} → ${newName}`);
+      product.name = newName;
+    }
+  }
+
+  if (payload.category !== undefined) {
+    const newCategory = String(payload.category).trim();
+    if (newCategory && product.category !== newCategory) {
+      changes.push(`分类：${product.category} → ${newCategory}`);
+      product.category = newCategory;
+    }
+  }
+
+  if (payload.unit !== undefined) {
+    const newUnit = String(payload.unit).trim();
+    if (newUnit && product.unit !== newUnit) {
+      changes.push(`单位：${product.unit} → ${newUnit}`);
+      product.unit = newUnit;
+    }
+  }
+
+  if (payload.purchasePrice !== undefined) {
+    const newPurchasePrice = numberField(payload, 'purchasePrice');
+    if (newPurchasePrice < 0) {
+      throw new Error('采购价不能小于 0');
+    }
+    if (product.purchasePrice !== newPurchasePrice) {
+      changes.push(`采购价：${product.purchasePrice} → ${newPurchasePrice}`);
+      product.purchasePrice = newPurchasePrice;
+    }
+  }
+
+  if (payload.salePrice !== undefined) {
+    const newSalePrice = numberField(payload, 'salePrice');
+    if (newSalePrice < 0) {
+      throw new Error('团购价不能小于 0');
+    }
+    if (product.salePrice !== newSalePrice) {
+      changes.push(`团购价：${product.salePrice} → ${newSalePrice}`);
+      product.salePrice = newSalePrice;
+    }
+  }
+
+  if (payload.stock !== undefined) {
+    const newStock = numberField(payload, 'stock');
+    if (newStock < 0) {
+      throw new Error('库存不能小于 0');
+    }
+    const occupied = getOccupiedStock(data, product.id);
+    if (newStock < occupied) {
+      throw new Error(`库存不能低于在途订单占用量 ${occupied}${product.unit}`);
+    }
+    if (product.stock !== newStock) {
+      changes.push(`库存：${product.stock} → ${newStock}（在途占用 ${occupied}${product.unit}）`);
+      product.stock = newStock;
+    }
+  }
+
+  if (payload.minStock !== undefined) {
+    const newMinStock = numberField(payload, 'minStock');
+    if (newMinStock < 0) {
+      throw new Error('安全库存不能小于 0');
+    }
+    if (product.minStock !== newMinStock) {
+      changes.push(`安全库存：${product.minStock} → ${newMinStock}`);
+      product.minStock = newMinStock;
+    }
+  }
+
+  if (payload.status !== undefined) {
+    const newStatus = payload.status === 'inactive' ? 'inactive' : 'active';
+    if (product.status !== newStatus) {
+      changes.push(`状态：${product.status === 'active' ? '在售' : '下架'} → ${newStatus === 'active' ? '在售' : '下架'}`);
+      product.status = newStatus;
+    }
+  }
+
+  if (changes.length) {
+    addOperationLog(data, {
+      type: 'product',
+      targetId: product.id,
+      targetName: product.name,
+      role: '运营',
+      action: '编辑商品',
+      detail: changes.join('；')
+    });
+  }
+
   return product;
 }
 
@@ -373,6 +515,13 @@ async function handleApi(req, res, pathname) {
       createProduct(data, await parseBody(req));
       writeData(data);
       sendJson(res, 201, buildBootstrap(data));
+      return;
+    }
+    const productEditMatch = pathname.match(/^\/api\/products\/(\d+)$/);
+    if (req.method === 'PUT' && productEditMatch) {
+      updateProduct(data, productEditMatch[1], await parseBody(req));
+      writeData(data);
+      sendJson(res, 200, buildBootstrap(data));
       return;
     }
     if (req.method === 'POST' && pathname === '/api/orders') {

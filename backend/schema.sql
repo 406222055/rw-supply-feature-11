@@ -85,6 +85,20 @@ CREATE TABLE order_events (
   CONSTRAINT fk_order_events_order FOREIGN KEY (order_id) REFERENCES orders(id)
 );
 
+CREATE TABLE operation_logs (
+  id INTEGER PRIMARY KEY,
+  type VARCHAR(30) NOT NULL,
+  target_id INTEGER NOT NULL,
+  target_name VARCHAR(100) NOT NULL,
+  role VARCHAR(30) NOT NULL,
+  action VARCHAR(80) NOT NULL,
+  detail TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_operation_logs_type ON operation_logs(type);
+CREATE INDEX idx_operation_logs_target ON operation_logs(type, target_id);
+
 INSERT INTO suppliers (id, name, contact_name, phone, category, settlement_cycle, status) VALUES
 (1, '青禾生鲜供应社', '李晓梅', '13800010001', '蔬果', '周结', 'active'),
 (2, '城南冷链仓', '周健', '13800010002', '肉禽蛋奶', '半月结', 'active');
